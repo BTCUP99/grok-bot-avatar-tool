@@ -50,6 +50,16 @@ export const contracts={
     editorEntry:'A5e(e,`avatar-editor-import`).component(e=>e.AgentAvatarEditor)',
     editorWrappedEntry:'A5e(e,`avatar-editor-import`).component(e=>avatarWrapEditor(e.AgentAvatarEditor))',
   },
+  '1.3.0':{
+    version:'1.3.0', officialHash:'e4ee91c221544516d2d774151eb6a10a76f100ac91b1293013221620cbb51a71',
+    common:'index.eager-common-rGW_2t4Y.js', commonSHA256:'3e1db543fe9512eed8c3ac8a4677ab3ba1c72159beef6b1fa1295da3ef0a4d83',
+    app:'index.eager-app-BrdVnhlw.js', appSHA256:'5cdb46b30ce6d7638dbbb495c54085c3113e4065fde2b2e93aff53b0fdde0c7a',
+    editor:{file:'chunk-agent-avatar-editor-i7iIGvQy.js',sha256:'dd55c0bf6c79888e7babdcd2692695d77f4316b0a3d310a888aebbd41c33f7eb'},helper,
+    shape:'AO',color:'jO',classification:'NO',mark:'GO',agent:'pk',agentMark:'KO',display:'bT',grid:'vgt',staticSource:'hk',pointer:'yT',
+    rosterState:'Sht',idle:'EO',react:'X',engineFill:'Ui',profilePointerRef:'l',
+    editorEntry:'FE(e,`avatar-editor-import`).component(e=>e.AgentAvatarEditor)',
+    editorWrappedEntry:'FE(e,`avatar-editor-import`).component(e=>avatarWrapEditor(e.AgentAvatarEditor))',
+  },
 };
 const dependencyFingerprints=JSON.parse(readFileSync(new URL('./compatibility-dependencies.json',import.meta.url)));
 for(const contract of Object.values(contracts)){
@@ -68,17 +78,20 @@ function installedInfo(){
   if(plist.CFBundleIdentifier!=='com.anysphere.sand')throw failure('APP_IDENTITY','Unexpected app identity; no patch applied.');
   return plist;
 }
-// Rename only our injected bindings. Never translate identifiers across the
-// vendor module: in 0.78.5 its old display identifier hT is the pointer handler.
+// Bind only names in our avatar components. The verified client module keeps
+// its own identifiers, including names reused for different functions.
+const appHelperNames = {
+  '0.78.5': {hT:'_T', FO$avatar:'IO$avatar', PO:'FO', AO:'jO', fT:'mT', mT:'gT', GO:'KO'},
+  '0.79.4': {X:'Y', hT:'ww', FO$avatar:'jO$avatar', PO:'AO', AO:'SO', fT:'V1e', mT:'W1e', oo:'eo',
+    GO:'qO', ji:'Gi', Di:'Ea', Ii:'la', wi:'xa', wu:'Zd'},
+  '1.0.1': {hT:'rT', FO$avatar:'jO$avatar', PO:'AO', AO:'EO', fT:'m6e', mT:'_6e', oo:'Co',
+    GO:'UO', ji:'Qi', Di:'Na', Ii:'ga', wi:'Oa', wu:'gf'},
+  '1.3.0': {hT:'bT', FO$avatar:'GO$avatar', PO:'WO', AO:'BO', fT:'kst', mT:'Mst', oo:'mo',
+    GO:'ak', ji:'Wa', Di:'Ca', Ii:'Da', wi:'Pa', wu:'ff'},
+};
 export function bindAppHelpers(source,version){
   if(version==='0.78.4')return source;
-  const names=version==='0.78.5'
-    ?{hT:'_T',FO$avatar:'IO$avatar',PO:'FO',AO:'jO',fT:'mT',mT:'gT',GO:'KO'}
-    :version==='0.79.4'
-      ?{X:'Y',hT:'ww',FO$avatar:'jO$avatar',PO:'AO',AO:'SO',fT:'V1e',mT:'W1e',oo:'eo',GO:'qO',ji:'Gi',Di:'Ea',Ii:'la',wi:'xa',wu:'Zd'}
-      :version==='1.0.1'
-        ?{hT:'rT',FO$avatar:'jO$avatar',PO:'AO',AO:'EO',fT:'m6e',mT:'_6e',oo:'Co',GO:'UO',ji:'Qi',Di:'Na',Ii:'ga',wi:'Oa',wu:'gf'}
-        :null;
+  const names=Object.hasOwn(appHelperNames,version)?appHelperNames[version]:null;
   if(names==null)throw Error('Unsupported app helper bindings: '+version);
   const identifiers=Object.keys(names).map(name=>name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
   return source.replace(new RegExp('\\b(?:'+identifiers+')\\b','g'),name=>names[name]);

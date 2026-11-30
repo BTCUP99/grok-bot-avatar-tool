@@ -13,10 +13,25 @@ const nativeBindings0794 = Object.freeze({
   exportStart: 'export{In as $',
 });
 const helperNames0794 = Object.freeze({Dp:'kp',kp:'jp',jp:'Np',Hp:'Wp',Hg:'Wg'});
+const nativeBindings130 = Object.freeze({
+  rendererEntry: 'function Wg(e,t,n,r,i={}){',
+  exportStart: 'export{On as $',
+  playerEngine: 'a=Qa({body:t.body}),o=t.state===void 0?null:uo(a,t.state,',
+  playerWithState: 'a=Qa({body:t.body,avatarState:()=>t.state}),o=t.state===void 0?null:uo(a,t.state,',
+  probes: 'uo as stateController,io as stateDefinitions,Hr as quaternionEuler,Co as eyeLayout,ic as geometry',
+});
+const helperNames130 = Object.freeze({
+  // Native shape catalogs, geometry constructors, and eye layout.
+  Hs:'Fs', cc:'tc', vc:'dc', Cc:'gc', Fc:'Oc', xc:'mc', Oo:'Co',
+  // Surface projection, eye contours, path conversion, and SVG assembly.
+  dc:'ic', ko:'wo', tl:'Yc', nu:'Xl', jp:'kp', Hp:'Bp', Dp:'Tp', kp:'Dp', Hg:'Ig',
+  eo:'Qa',
+});
 
 export function commonBindings(version) {
   if (version === '0.78.4' || version === '0.78.5') return nativeBindings;
   if (version === '0.79.4' || version === '1.0.1') return nativeBindings0794;
+  if (version === '1.3.0') return nativeBindings130;
   throw Error('No native renderer contract for Grok Bot ' + version);
 }
 
@@ -24,9 +39,10 @@ export function commonBindings(version) {
 // exist but refer to different functions, so changing the vendor module is unsafe.
 export function bindCommonHelpers(source, version) {
   commonBindings(version);
-  return version === '0.79.4' || version === '1.0.1'
-    ? source.replace(/\b(?:Dp|kp|jp|Hp|Hg)\b/g, name => helperNames0794[name])
-    : source;
+  if (version === '0.78.4' || version === '0.78.5') return source;
+  const names = version === '1.3.0' ? helperNames130 : helperNames0794;
+  const identifiers = new RegExp('\\b(?:' + Object.keys(names).join('|') + ')\\b', 'g');
+  return source.replace(identifiers, name => names[name]);
 }
 
 export function patchCommon({version, source, shape, appearance, usesLibrary, read, replace, libraryCharacters}) {

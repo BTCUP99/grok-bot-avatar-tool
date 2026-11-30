@@ -11,7 +11,7 @@ import {target} from './cdp.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const toolVersion=JSON.parse(readFileSync(new URL('../package.json',import.meta.url))).version;
 const {values}=parseArgs({options:{configure:{type:'boolean'},demo:{type:'boolean'},audit:{type:'boolean'},'no-open':{type:'boolean'},help:{type:'boolean'},check:{type:'boolean'}}});
-if(values.help){console.log('头像工具 1.5.0\n双击启动头像工具.command。每个 Bot 都可在详情里点击头像选择动态角色或写真头像。\n--check 只检查客户端头像兼容性，不启动或修改配置\n--configure 打开启动页面\n--demo 开启外观演示\n--audit 开启开发验收');process.exit(0)}
+if(values.help){console.log('头像工具 '+toolVersion+'\n双击启动头像工具.command。每个 Bot 都可在详情里点击头像选择动态角色或写真头像。\n--check 只检查客户端头像兼容性，不启动或修改配置\n--configure 打开启动页面\n--demo 开启外观演示\n--audit 开启开发验收');process.exit(0)}
 function friendly(error){
   const message=error.message??String(error);
   if(/Please quit Grok Bot/.test(message))return 'Grok Bot 还在运行。请先 Command-Q 完全退出，再点“启动 Grok Bot”。';
