@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {loadNativeLibrary} from './library-native.mjs';
+import {originalBodyNames} from './common-contract.mjs';
 import {libraryCharacters} from './library.mjs';
 import {createLibraryStore} from './library-state.mjs';
 import {createNeonCompletionGate} from './neon-state.mjs';
@@ -33,12 +34,23 @@ assert.equal(new Set(native.robotCatalog.map(c=>c.outline)).size,30,'All catalog
 for(const d of native.robotCatalog){assert(d.depth>0&&d.depth<.8);assert(d.bevel>0&&d.bevel<.3);assert(d.colors.length===3);assert(d.paint.length>0);}
 const palette=native.D('#6475ba','#91f9fa');
 const settle=e=>{for(let i=0;i<180;i++)e.advance(1/60);return e.frame()};
-const shapes=['sphere','bean','pebble','egg','squircle','tablet','capsule','cylinder','hex','gem','crystal','wedge','shield','dome','arch','cloud','teardrop','leaf','square','sparkle','clover','starFlower','heartChubby','house','star6'];
+// Exercise the native pointer mapping, including screen offsets and inverted Y.
+for(const size of [36,64]){
+  const rect={left:32,top:48,width:size,height:size};
+  for(const gaze of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){
+    const point={x:rect.left+size*(1+gaze[0])/2,y:rect.top+size*(1-gaze[1])/2};
+    const actual=native.L(rect,point,.5);
+    assert(actual.length===2&&actual.every((value,i)=>Math.abs(value-gaze[i])<1e-12),'native pointer at '+size+'px');
+  }
+}
+const shapes=originalBodyNames(original);
 for(const body of shapes){const a=original.P({body}),b=native.P({body});a.rest();b.rest();for(const gaze of [null,[0,0],[.8,-.3]]){a.setGaze(gaze);b.setGaze(gaze);assert.equal(original.O(settle(a),palette,96,'same'),native.O(settle(b),palette,96,'same'),body)}}
 const results=[];
 for(const character of libraryCharacters){
   store.followActual();store.select(bot,character.shape);store.setActual(bot,'idle');let playerState='idle';const avatarState=()=>playerState;
   const e=native.P({body:character.shape});e.rest();const rest=settle(e);
+  const angles=native.quaternionEuler(rest.quat);
+  assert(angles.length===3&&angles.every(Number.isFinite)&&angles.some(v=>Math.abs(v)>1e-4),character.name+' resting tilt');
   for(let i=0;i<3;i++){e.setGaze([0,0]);assert.deepEqual(settle(e).quat,[1,0,0,0]);e.setGaze(null);assert.deepEqual(settle(e).quat,rest.quat)}
   for(const gaze of [null,[0,0],[-1,0],[1,0],[0,1],[0,-1],[-1,1],[1,1],[-1,-1],[1,-1]]){
     e.setGaze(gaze);const frame=settle(e);
@@ -76,6 +88,6 @@ for(const body of ['robot_titan','neonNight']){const busy=native.P({body,avatarS
   assert(native.O(busy.frame(),palette,96,'a').includes('data-neon-state="working"'),body);assert(native.O(rested.frame(),palette,96,'b').includes('data-neon-state="idle"'),body)}
 assert(adapted.changes.includes('per-player activity state'));
 assert.equal(sha(readFileSync(asarPath)),checked.officialHash);
-const report={passed:true,scope:'offline native engine; window acceptance recorded separately',appVersion:checked.version,architecture:process.arch,characterCount:results.length,originalShapesUnchanged:25,originalShapePoseComparisons:75,selectionPreservesActualState:true,perBotActivityIndependent:true,perPlayerLampState:true,staleDemoResetRejected:true,unknownCharacterRejected:true,completionDeduplicated:true,appModuleSyntaxChecked:true,officialSignatureVerified:true,officialAsarUnchanged:true,characters:results};
+const report={passed:true,scope:'offline native engine; window acceptance recorded separately',appVersion:checked.version,architecture:process.arch,characterCount:results.length,originalShapesUnchanged:shapes.length,originalShapePoseComparisons:shapes.length*3,selectionPreservesActualState:true,perBotActivityIndependent:true,perPlayerLampState:true,staleDemoResetRejected:true,unknownCharacterRejected:true,completionDeduplicated:true,appModuleSyntaxChecked:true,officialSignatureVerified:true,officialAsarUnchanged:true,characters:results};
 mkdirSync(new URL('./evidence/library/',import.meta.url),{recursive:true});writeFileSync(new URL('./evidence/library/offline-verification.json',import.meta.url),JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify(report,null,2));

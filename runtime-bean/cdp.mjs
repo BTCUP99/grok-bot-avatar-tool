@@ -1,5 +1,7 @@
 // Local developer connection used by the requested runtime avatar loader.
-// No DOM automation, authentication access, or input simulation.
+// Match the main window by a structural marker without reading user content.
+import {execFileSync} from 'node:child_process';
+
 export class CDP {
   constructor(url) {
     const u = new URL(url);
@@ -21,10 +23,36 @@ export class CDP {
   close(){this.ws.close();}
 }
 export const rendererURL='file:///Applications/Grok%20Bot.app/Contents/Resources/app.asar/dist/renderer/index.html';
-export async function target(){
+// A quick input window can use the same renderer URL as the main window.
+async function hasMainShell(page){
+  const client=new CDP(page.webSocketDebuggerUrl);
+  try{
+    const {root}=await client.call('DOM.getDocument',{depth:0});
+    const {nodeId}=await client.call('DOM.querySelector',{nodeId:root.nodeId,selector:'.sand-shell'});
+    return nodeId>0;
+  }finally{client.close()}
+}
+export async function selectRenderer(pages,requireShell,probe=hasMainShell){
+  const matches=pages.filter(t=>t.type==='page'&&decodeURI(t.url)===decodeURI(rendererURL));
+  // Older single-window releases do not require the new layout.
+  if(!requireShell&&matches.length===1)return matches[0];
+  const flags=await Promise.all(matches.map(probe));
+  const main=matches.filter((_,i)=>flags[i]);
+  if(main.length!==1)throw Error(`Expected exactly one official Grok Bot main window, found ${main.length}`);
+  return main[0];
+}
+function verifyListener(){
+  // Refuse a listener that belongs to another executable or is reachable remotely.
+  const listeners=execFileSync('/usr/sbin/lsof',['-nP','-iTCP:19223','-sTCP:LISTEN','-Fpn'],{encoding:'utf8'}).trim().split('\n');
+  const pids=[...new Set(listeners.filter(l=>l.startsWith('p')).map(l=>l.slice(1)))];
+  const addresses=listeners.filter(l=>l.startsWith('n')).map(l=>l.slice(1));
+  if(pids.length!==1||addresses.some(a=>a!=='127.0.0.1:19223'))throw Error('Unexpected CDP listener ownership or binding');
+  const command=execFileSync('/bin/ps',['-p',pids[0],'-o','command='],{encoding:'utf8'}).trim();
+  if(!command.startsWith('/Applications/Grok Bot.app/Contents/MacOS/Grok Bot ')||!command.includes('--remote-debugging-port=19223'))throw Error('Listener is not the expected official Grok Bot');
+}
+export async function target({requireShell=true}={}){
+  verifyListener();
   const r=await fetch('http://127.0.0.1:19223/json/list',{signal:AbortSignal.timeout(2000),redirect:'error'});
   if(!r.ok)throw Error(`CDP HTTP ${r.status}`);
-  const matches=(await r.json()).filter(t=>t.type==='page' && decodeURI(t.url)===decodeURI(rendererURL));
-  if(matches.length!==1)throw Error(`Expected exactly one official Grok Bot window, found ${matches.length}`);
-  return matches[0];
+  return selectRenderer(await r.json(),requireShell);
 }

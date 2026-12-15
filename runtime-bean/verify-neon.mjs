@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {preflight,build,sha,asarPath} from './patch.mjs';
-import {loadCommonModule} from './common-contract.mjs';
+import {loadCommonModule,originalBodyNames} from './common-contract.mjs';
 import {createNeonAvatarStore,createNeonCompletionGate} from './neon-state.mjs';
 
 const store=createNeonAvatarStore(),gate=createNeonCompletionGate();
@@ -34,7 +34,7 @@ for(let i=0;i<3;i++){
   engine.setGaze([0,0]);assert.deepEqual(settle(engine).quat,[1,0,0,0]);
   engine.setGaze(null);assert.deepEqual(settle(engine).quat,rest.quat);
 }
-const shapes=['sphere','bean','pebble','egg','squircle','tablet','capsule','cylinder','hex','gem','crystal','wedge','shield','dome','arch','cloud','teardrop','leaf','square','sparkle','clover','starFlower','heartChubby','house','star6'];
+const shapes=originalBodyNames(original);
 for(const body of shapes){
   const a=original.P({body}),b=neon.P({body});a.rest();b.rest();
   for(const gaze of [null,[0,0],[.8,-.3]]){a.setGaze(gaze);b.setGaze(gaze);assert.equal(original.O(settle(a),palette,96,'same'),neon.O(settle(b),palette,96,'same'),body);}
@@ -76,7 +76,7 @@ assert(celebration.some(f=>f.neonGesture==='nod'));
 store.setActual('idle');controller.setState('idle');live.rest();live.setGaze(null);assert.deepEqual(settle(live).quat,rest.quat);
 assert.throws(()=>build(archive,id,{shape:'milkcat',demo:true}),/neonNight/);
 assert.equal(sha(readFileSync(asarPath)),officialHash);
-const report={passed:true,scope:'offline; actual window acceptance is separate',originalShapePoseComparisons:75,neonGazeReturnCycles:3,neonPoseSizeRenders:30,nativeBlinkEyePathVariants:new Set(eyePaths).size,stateRenders,morphRenders,workingLampLevels:lampLevels.size,completionHappyAndNativeNod:true,completionDeduplicated:true,staleDemoResetRejected:true,appModuleSyntaxChecked:true,officialBundleUnchanged:true};
+const report={passed:true,scope:'offline; actual window acceptance is separate',originalShapePoseComparisons:shapes.length*3,neonGazeReturnCycles:3,neonPoseSizeRenders:30,nativeBlinkEyePathVariants:new Set(eyePaths).size,stateRenders,morphRenders,workingLampLevels:lampLevels.size,completionHappyAndNativeNod:true,completionDeduplicated:true,staleDemoResetRejected:true,appModuleSyntaxChecked:true,officialBundleUnchanged:true};
 mkdirSync(new URL('./evidence/neon-night/',import.meta.url),{recursive:true});
 writeFileSync(new URL('./evidence/neon-night/offline-verification.json',import.meta.url),JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify(report,null,2));

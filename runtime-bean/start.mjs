@@ -49,7 +49,7 @@ mkdirSync(new URL('./evidence/',import.meta.url),{recursive:true});
 writeConfig(config);
 execFileSync('/usr/bin/open',['-na','/Applications/Grok Bot.app','--args','--remote-debugging-address=127.0.0.1','--remote-debugging-port=19223']);
 let ready=false,lastError;
-for(let i=0;i<100;i++){try{await target();ready=true;break;}catch(e){lastError=e;await new Promise(r=>setTimeout(r,300));}}
+for(let i=0;i<100;i++){try{await target({requireShell:!!checked.contract.requireShell});ready=true;break;}catch(e){lastError=e;await new Promise(r=>setTimeout(r,300));}}
 if(!ready)throw Error(`Official window not available after 30s: ${lastError.message}`);
 const log=openSync(new URL('./evidence/loader.log',import.meta.url),'a',0o600);
 const args=[fileURLToPath(new URL('./loader.mjs',import.meta.url)),...(library?['--library']:['--bot-id',id,'--shape',shape])];if(values.audit)args.push('--audit');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {preflight,build,sha,asarPath} from './patch.mjs';
 import {readFileSync} from 'node:fs';
-import {bindCommonHelpers,commonBindings,loadCommonModule} from './common-contract.mjs';
+import {bindCommonHelpers,commonBindings,loadCommonModule,originalBodyNames} from './common-contract.mjs';
 const checked=preflight();
 const {archive,officialHash,contract}=checked;
 const {common}=contract;
@@ -19,7 +19,7 @@ for(let i=0;i<3;i++){
   engine.setGaze(null);assert(distance(settle(engine).quat,rest.quat)<1e-8);
 }
 const palette=bean.D('#f7af69','#3c2924');
-const shapes=['sphere','bean','pebble','egg','squircle','tablet','capsule','cylinder','hex','gem','crystal','wedge','shield','dome','arch','cloud','teardrop','leaf','square','sparkle','clover','starFlower','heartChubby','house','star6'];
+const shapes=originalBodyNames(original);
 for(const body of shapes){
   for(const adapted of [bean,milkcat]){
     const a=original.P({body}),b=adapted.P({body});a.rest();b.rest();
@@ -54,4 +54,4 @@ assert.throws(()=>build(archive,id,{shape:'not-supported'}),/Unsupported/);
 assert.throws(()=>build(archive,'not-a-uuid'),/UUID/);
 assert.throws(()=>build({...archive,read:()=>Buffer.from('unsupported source')},id),error=>error.code==='AVATAR_INTERFACE_CHANGED'&&error.reason==='module-fingerprint');
 assert.equal(sha(readFileSync(asarPath)),officialHash);
-console.log(JSON.stringify({passed:true,nativeGazeReturnCycles:6,originalShapesCompared:25,originalShapePoseComparisons:150,milkcatMatchesSelectedDesignPoseSizes:30,blink:true,unsupportedInputRejected:true,officialBundleUnchanged:true,scope:'offline; perform actual window hover acceptance separately'},null,2));
+console.log(JSON.stringify({passed:true,nativeGazeReturnCycles:6,originalShapesCompared:shapes.length,originalShapePoseComparisons:shapes.length*6,milkcatMatchesSelectedDesignPoseSizes:30,blink:true,unsupportedInputRejected:true,officialBundleUnchanged:true,scope:'offline; perform actual window hover acceptance separately'},null,2));

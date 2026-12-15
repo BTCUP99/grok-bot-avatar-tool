@@ -27,11 +27,26 @@ const helperNames130 = Object.freeze({
   dc:'ic', ko:'wo', tl:'Yc', nu:'Xl', jp:'kp', Hp:'Bp', Dp:'Tp', kp:'Dp', Hg:'Ig',
   eo:'Qa',
 });
+const nativeBindings1113 = Object.freeze({
+  rendererEntry: 'function FQ(e,t,n,r,i={}){',
+  exportStart: 'export{g5 as $',
+  playerEngine: 'a=lB({body:t.body}),o=t.state===void 0?null:xB(a,t.state,',
+  playerWithState: 'a=lB({body:t.body,avatarState:()=>t.state}),o=t.state===void 0?null:xB(a,t.state,',
+  probes: 'xB as stateController,hB as stateDefinitions,QL as quaternionEuler,NB as eyeLayout,CH as geometry,cR as nativeBodies',
+  // The bundled API keys for the engine, pointer, palette and SVG changed together.
+  offlineExports: Object.freeze({P:'Ci', L:'Ei', D:'hi', O:'gi'}),
+});
+const helperNames1113 = Object.freeze({
+  Hs:'ZV', cc:'vH', vc:'jH', Cc:'IH', z:'eH', Fc:'JH', xc:'PH', Oo:'NB',
+  dc:'CH', ko:'FB', tl:'bU', nu:'DW', jp:'hY', Hp:'kY', Dp:'dY', kp:'pY', Hg:'DQ',
+  eo:'lB',
+});
 
 export function commonBindings(version) {
   if (version === '0.78.4' || version === '0.78.5') return nativeBindings;
   if (version === '0.79.4' || version === '1.0.1') return nativeBindings0794;
   if (version === '1.3.0') return nativeBindings130;
+  if (version === '1.11.3') return nativeBindings1113;
   throw Error('No native renderer contract for Grok Bot ' + version);
 }
 
@@ -40,7 +55,8 @@ export function commonBindings(version) {
 export function bindCommonHelpers(source, version) {
   commonBindings(version);
   if (version === '0.78.4' || version === '0.78.5') return source;
-  const names = version === '1.3.0' ? helperNames130 : helperNames0794;
+  const names = version === '1.11.3' ? helperNames1113
+    : version === '1.3.0' ? helperNames130 : helperNames0794;
   const identifiers = new RegExp('\\b(?:' + Object.keys(names).join('|') + ')\\b', 'g');
   return source.replace(identifiers, name => names[name]);
 }
@@ -71,10 +87,16 @@ export function patchCommon({version, source, shape, appearance, usesLibrary, re
   return adapted;
 }
 
+// Use the engine's complete roster (including seasonal bodies) when available.
+// Older reviewed adapters used the same fixed set of 25 bodies.
+export function originalBodyNames(native) {
+  return native.nativeBodies ?? ['sphere','bean','pebble','egg','squircle','tablet','capsule','cylinder','hex','gem','crystal','wedge','shield','dome','arch','cloud','teardrop','leaf','square','sparkle','clover','starFlower','heartChubby','house','star6'];
+}
+
 // Offline inspection uses the exact helper and common module from the same
 // verified archive. The additions only name bindings for the offline checks.
 export async function loadCommonModule({archive, contract}, source, extraExports = '') {
-  const {probes} = commonBindings(contract.version);
+  const {probes, offlineExports} = commonBindings(contract.version);
   const dataURL = value => 'data:text/javascript;base64,' + Buffer.from(value).toString('base64');
   const importPath = './' + contract.helper;
   if (!source.includes(importPath)) throw Error('Pinned native module has no import of ' + contract.helper);
@@ -82,7 +104,14 @@ export async function loadCommonModule({archive, contract}, source, extraExports
   const resolved = source.replaceAll(importPath, dataURL(helper));
   const exports = extraExports ? probes + ',' + extraExports : probes;
   try {
-    return await import(dataURL(resolved + '\nexport {' + exports + '};'));
+    const native = await import(dataURL(resolved + '\nexport {' + exports + '};'));
+    if (!offlineExports) return native;
+    const aliases = {};
+    for (const [key, exported] of Object.entries(offlineExports)) {
+      if (typeof native[exported] !== 'function') throw Error('Missing avatar export: ' + exported);
+      aliases[key] = native[exported];
+    }
+    return {...native, ...aliases};
   } catch (error) {
     // Node normally includes the entire data URL in its stack trace.
     throw Error('Cannot load the ' + contract.version + ' native renderer: ' +
