@@ -71,7 +71,7 @@ const bridgeSource=read('neon-state.mjs').replace(/^export /gm,'')+'\n'+read('li
 let currentBot=target;const NativeMark=()=>null,PhotoEntry=()=>null;
 const RX={...X,createContext:()=>({Provider:Symbol('Provider')}),useContext:()=>currentBot,useRef:value=>({current:value}),useCallback:fn=>fn,useEffect:()=>{}};
 const bridge=vm.createContext({X:RX,console,globalThis:{},hT:PhotoEntry,FO$avatar:NativeMark,PO:{md:36}});
-vm.runInContext(bridgeSource+'\nthis.api={avatarStore,avatarLibraryProps,avatarMarkEntry,beanLocalAgent,avatarShapeFor,avatarPhotoFor};',bridge);
+vm.runInContext(bridgeSource+'\nthis.api={avatarStore,avatarLibraryProps,avatarMarkEntry,avatarMarkProps,beanLocalAgent,avatarShapeFor,avatarPhotoFor};',bridge);
 const api=bridge.api;api.avatarStore.setActual(target,'coding');
 let props=api.avatarLibraryProps({shape:first.shape});assert.equal(props.avatarBotId,target);assert.equal(props.state,'coding');
 assert.equal(api.avatarLibraryProps({shape:'blob'}).shape,'blob','Official grid stays native');
@@ -80,7 +80,18 @@ const ref={current:null},entry=api.avatarMarkEntry({avatarKey:target,markRef:ref
 assert.equal(api.avatarMarkEntry({avatarKey:target,color:'orange'}).props.color,'orange','Explicit native color must be preserved');
 assert.equal(api.avatarMarkEntry({avatarKey:other}).type,NativeMark);assert.equal(api.avatarShapeFor(target),undefined);assert.equal(api.avatarPhotoFor(target),photos[first.shape]);
 const transformed=api.beanLocalAgent(raw);assert.equal(transformed.avatarDataUrl,photos[first.shape]);assert.equal(transformed.avatarShape,'blob');assert.equal(raw.avatarDataUrl,'vendor-image');
+const clips=Object.freeze({sourceVersion:'native'}),animated=Object.freeze({...raw,avatarVersion:'native',avatarClips:clips});
+const nativeMark=Object.freeze({avatarKey:target,clips,blockedSinceMs:123,dataUrl:animated.avatarDataUrl});
+const portrait=api.beanLocalAgent(animated);
+assert.equal(portrait.avatarClips,undefined);assert.equal(portrait.avatarVersion,undefined);
+assert.equal(api.avatarMarkProps(nativeMark).clips,undefined);
+assert.equal(api.avatarMarkProps({...nativeMark,avatarKey:other}).clips,undefined);
+const group=Object.freeze({...animated,isGroup:true});assert.equal(api.beanLocalAgent(group),group);
 api.avatarStore.select(target,null);assert.equal(api.beanLocalAgent(transformed),raw,'Restore must unwrap an already-local clone');
+assert.equal(api.beanLocalAgent(portrait),animated,'Restore must recover the original photo and its matching clips');
+assert.equal(api.avatarMarkProps(nativeMark),nativeMark,'Unassigned animated photos retain all native props');
+assert.equal(api.avatarMarkEntry(nativeMark).props.clips,clips);
+assert.equal(api.avatarMarkEntry(nativeMark).props.blockedSinceMs,123);
 
 // Shared portrait motion, independent Bots, bounded tilt and one completion.
 const motionContext=vm.createContext({});vm.runInContext(read('photo-runtime.js')+'\nthis.api={createPhotoMotionStore,avatarPhotoPose,avatarPhotoActivity,AvatarPhotoMark};',motionContext);
@@ -129,9 +140,12 @@ assert(adapted.changes.includes('local photo static source'));assert(adapted.pat
 // Exercise the actual patched dispatch function: React must remount a portrait
 // when navigation changes Bot identity, so its local bounce counter cannot leak.
 const appSource=adapted.patched[appModule];
-const photoDispatch=appSource.slice(appSource.indexOf(`function ${display}(e){`),appSource.indexOf(`function ${display}$avatar(e){`));
+const dispatchStart=appSource.indexOf(`function ${display}(e){`);
+const dispatchEnd=contract.displayImport?appSource.indexOf('\n',dispatchStart):appSource.indexOf(`function ${display}$avatar(e){`,dispatchStart);
+assert(dispatchStart>=0&&dispatchEnd>dispatchStart);
+const photoDispatch=appSource.slice(dispatchStart,dispatchEnd);
 const NativeDispatch=()=>null,PhotoDispatch=()=>null;
-const dispatch=vm.createContext({[contract.react]:{createElement:(type,props)=>({type,key:props.key??null,props})},avatarLibraryProps:props=>props,avatarIsPhoto:shape=>Object.hasOwn(photos,shape),AvatarPhotoMark:PhotoDispatch,[display+'$avatar']:NativeDispatch});
+const dispatch=vm.createContext({[contract.react]:{createElement:(type,props)=>({type,key:props.key??null,props})},avatarLibraryProps:props=>props,avatarIsPhoto:shape=>Object.hasOwn(photos,shape),avatarIsLibraryShape:shape=>Boolean(avatarChoice(shape)),AvatarPhotoMark:PhotoDispatch,[display+'$avatar']:NativeDispatch});
 vm.runInContext(photoDispatch+`\nthis.render=${display};`,dispatch);
 const markA=dispatch.render({shape:first.shape,avatarBotId:target}),markB=dispatch.render({shape:first.shape,avatarBotId:other});
 assert.equal(markA.type,PhotoDispatch);assert.notEqual(markA.key,markB.key,'Changing Bot must create a new portrait component lifetime');
@@ -139,6 +153,26 @@ assert.equal(markA.key,dispatch.render({shape:last.shape,avatarBotId:target}).ke
 assert.equal(dispatch.render({shape:first.shape,sourceId:'preview-source'}).key,'preview-source');
 assert.equal(dispatch.render({shape:first.shape}).key,first.shape);
 assert.equal(dispatch.render({shape:'robot_titan',avatarBotId:target}).type,NativeDispatch);
+if(contract.displayImport){
+  assert(appSource.includes(`${contract.displayImport} as ${display}$avatar,`));
+  assert.equal(dispatch.render({shape:'robot_titan'}).key,'robot_titan');
+  assert.equal(dispatch.render({shape:'neonNight'}).key,'neonNight');
+  const nativeProps={shape:'blob',state:'working',ref:{}};
+  assert.equal(dispatch.render(nativeProps).props,nativeProps,'Native marks must keep their original props');
+  assert(adapted.changes.includes('local activity clip guard'));
+  // Run the injected portrait code in isolation, without executing the client.
+  const start=appSource.indexOf('const avatarPhotoRestSnapshot='),end=appSource.indexOf('// Native avatar popover entry',start);
+  assert(start>=0&&end>start);
+  const card=vm.createContext({[contract.react]:portraitX,T_:{},oi:style=>({style,className:'from-props'}),avatarPhotoImages:photos});
+  vm.runInContext(appSource.slice(start,end)+'\nthis.render=AvatarPhotoMark;',card);
+  for(const size of [{sizePx:28},{sizePx:64},{sizeCss:'100%'}]){
+    const node=card.render({shape:first.shape,avatarBotId:target,...size,style:{opacity:.8}});
+    assert.equal(node.props.style.width,size.sizePx??size.sizeCss);
+    assert.equal(node.props.style.height,node.props.style.width);
+    assert.equal(node.props.style.opacity,.8);
+    assert(node.props.className.includes('from-props'));
+  }
+}
 const commonBefore=adapted.patched[commonModule];const hashes=adapted.withAssignments({[target]:last.shape,[other]:'robot_titan'});
 assert.notEqual(hashes[appModule],adapted.hashes[appModule]);assert.equal(adapted.patched[commonModule],commonBefore,'Photo selections must not alter native geometry');
 assert.throws(()=>adapted.withAssignments({[target]:'photo_missing'}),/Unknown/);

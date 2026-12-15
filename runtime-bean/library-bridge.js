@@ -40,17 +40,19 @@ function beanLocalAgent(agent){
   if(!shape||original.isGroup)return original;
   const cached=avatarAgentCache.get(original);
   if(cached?.shape===shape)return cached.value;
-  const value=avatarIsPhoto(shape)
-    ?{...original,__avatarOriginal:original,avatarDataUrl:avatarPhotoImages[shape],avatarVersion:void 0}
-    :{...original,__avatarOriginal:original,avatarDataUrl:void 0,avatarVersion:void 0,avatarShape:shape,avatarColor:avatarColorFor(original.id)};
+  // Native motion clips are tied to the account picture's avatarVersion.
+  // Keep them on the original agent only, including for the official editor.
+  const value={...original,__avatarOriginal:original,avatarVersion:void 0,avatarClips:void 0};
+  if(avatarIsPhoto(shape))value.avatarDataUrl=avatarPhotoImages[shape];
+  else Object.assign(value,{avatarDataUrl:void 0,avatarShape:shape,avatarColor:avatarColorFor(original.id)});
   avatarAgentCache.set(original,{shape,value});
   return value;
 }
 function avatarAgentProps(props){const agent=beanLocalAgent(props.agent);return agent===props.agent?props:{...props,agent}}
 function avatarMarkProps(props){
   const choice=avatarChoiceFor(props.avatarKey);
-  if(avatarIsPhoto(choice))return {...props,dataUrl:avatarPhotoImages[choice]};
-  return choice?{...props,dataUrl:void 0,shape:choice}:props;
+  if(avatarIsPhoto(choice))return {...props,dataUrl:avatarPhotoImages[choice],clips:void 0};
+  return choice?{...props,dataUrl:void 0,shape:choice,clips:void 0}:props;
 }
 // Photos bypass FO's static fallback and shared SVG mirror, while retaining the
 // original FO component for native characters and every unassigned Bot.

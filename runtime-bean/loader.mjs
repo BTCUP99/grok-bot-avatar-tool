@@ -1,7 +1,6 @@
 import {CDP,target} from './cdp.mjs';
 import {preflight,build,checkBuiltModules,sha,asarPath,appearanceFor} from './patch.mjs';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
-import {execFileSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
 import {avatarChoice as libraryCharacter} from './avatar-catalog.mjs';
 import {readConfig,writeConfig} from './config.mjs';
@@ -19,15 +18,7 @@ const adapted=build(checked.archive,id,{audit:values.audit,demo:values.demo,libr
 checkBuiltModules(adapted);
 const {patched,changes}=adapted;let {hashes}=adapted;
 checked.archive=null;
-const page=await target();
-// Refuse a listener that belongs to another executable or is reachable remotely.
-const listeners=execFileSync('/usr/sbin/lsof',['-nP','-iTCP:19223','-sTCP:LISTEN','-Fpn'],{encoding:'utf8'}).trim().split('\n');
-const pids=[...new Set(listeners.filter(l=>l.startsWith('p')).map(l=>l.slice(1)))];
-const addresses=listeners.filter(l=>l.startsWith('n')).map(l=>l.slice(1));
-if(pids.length!==1||addresses.some(a=>a!=='127.0.0.1:19223'))throw Error('Unexpected CDP listener ownership or binding');
-const command=execFileSync('/bin/ps',['-p',pids[0],'-o','command='],{encoding:'utf8'}).trim();
-if(!command.startsWith('/Applications/Grok Bot.app/Contents/MacOS/Grok Bot ')||!command.includes('--remote-debugging-port=19223'))throw Error('Listener is not the expected official Grok Bot');
-
+const page=await target({requireShell:!!checked.contract.requireShell});
 const c=new CDP(page.webSocketDebuggerUrl), served=[];
 const evidence=new URL('./evidence/',import.meta.url);mkdirSync(evidence,{recursive:true});
 let stopping=false,loaded=false;

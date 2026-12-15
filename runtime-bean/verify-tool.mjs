@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {selectRenderer,rendererURL} from './cdp.mjs';
 import vm from 'node:vm';
 import {readFileSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -7,6 +8,19 @@ import {createLibraryStore,botIdPattern} from './library-state.mjs';
 import {readConfig,writeConfig} from './config.mjs';
 import {setupHtml,serveSetup} from './setup-server.mjs';
 import {preflight,build,sha} from './patch.mjs';
+
+// The quick input window can arrive first or last, or be the only one ready.
+const mainWindow={type:'page',url:rendererURL,main:true};
+const inputWindow={type:'page',url:rendererURL,main:false};
+const isMain=async page=>page.main;
+for(const pages of [[mainWindow],[inputWindow,mainWindow],[mainWindow,inputWindow]]){
+  assert.equal(await selectRenderer(pages,true,isMain),mainWindow);
+}
+for(const pages of [[],[inputWindow],[mainWindow,{...mainWindow}],[{...mainWindow,type:'worker'}],[{...mainWindow,url:rendererURL+'?other'}]]){
+  await assert.rejects(selectRenderer(pages,true,isMain),/exactly one/);
+}
+assert.equal(await selectRenderer([mainWindow],false,()=>assert.fail('legacy single-window probe')),mainWindow);
+await assert.rejects(selectRenderer([inputWindow,mainWindow],true,async()=>{throw Error('probe failed')}),/probe failed/);
 
 const target='00000000-0000-4000-8000-000000000000',other='00000000-0000-4000-8000-000000000001';
 const store=createLibraryStore({[target]:'neonNight'},libraryCharacters.map(c=>c.shape));let states=[],cursor=0,closed=0;const selectionEvents=[];

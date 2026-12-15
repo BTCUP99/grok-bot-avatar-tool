@@ -60,6 +60,16 @@ export const contracts={
     editorEntry:'FE(e,`avatar-editor-import`).component(e=>e.AgentAvatarEditor)',
     editorWrappedEntry:'FE(e,`avatar-editor-import`).component(e=>avatarWrapEditor(e.AgentAvatarEditor))',
   },
+  '1.11.3':{
+    version:'1.11.3', requireShell:true, officialHash:'1ac44e6ed329e13d4d93390e3c3b13f8c869e3520f2a3b84540ffe8dfea8f74e',
+    common:'index.eager-common-BQMMl752.js', commonSHA256:'f3b8827c1feb0cd4469724008feebedf844378caf8c0a4b9702786ef1826d2f4',
+    app:'index.eager-app-CZq95e5h.js', appSHA256:'59181174b72ddb8315a3318cf4072ebf7620d6170841cd585e53098f2c4caa35',
+    editor:{file:'chunk-agent-avatar-editor-CBoUo_xu.js',sha256:'f76a088916ada646caab0b4fd31fd5a58f327d6b33811a09a46f17714a9a0522'},helper,
+    shape:'h_',color:'g_',classification:'v_',mark:'N_',agent:'V_',agentMark:'P_',display:'To',grid:'OLt',staticSource:'zke',pointer:'azt',
+    rosterState:'DOe',idle:'s_',react:'Z',displayImport:'G_',profilePointerRef:'l',
+    editorEntry:'Hm(e,`avatar-editor-import`).component(e=>e.AgentAvatarEditor)',
+    editorWrappedEntry:'Hm(e,`avatar-editor-import`).component(e=>avatarWrapEditor(e.AgentAvatarEditor))',
+  },
 };
 const dependencyFingerprints=JSON.parse(readFileSync(new URL('./compatibility-dependencies.json',import.meta.url)));
 for(const contract of Object.values(contracts)){
@@ -88,6 +98,8 @@ const appHelperNames = {
     GO:'UO', ji:'Qi', Di:'Na', Ii:'ga', wi:'Oa', wu:'gf'},
   '1.3.0': {hT:'bT', FO$avatar:'GO$avatar', PO:'WO', AO:'BO', fT:'kst', mT:'Mst', oo:'mo',
     GO:'ak', ji:'Wa', Di:'Ca', Ii:'Da', wi:'Pa', wu:'ff'},
+  '1.11.3': {X:'Z', hT:'To', FO$avatar:'N_$avatar', PO:'Gg', AO:'T_', oo:'oi',
+    GO:'iY', ji:'zi', Di:'Ai', Ii:'Yr', wi:'Li', wu:'Lu'},
 };
 export function bindAppHelpers(source,version){
   if(version==='0.78.4')return source;
@@ -147,6 +159,12 @@ export function build(archive,id,{audit=false,demo=false,library=false,shape,ass
     originals[name]=raw.toString('utf8');
   }
   function replace(s,a,b,label){if(s.split(a).length!==2)throw Error(`Patch anchor mismatch: ${label}`);changes.push(label);return s.replace(a,()=>b);}
+  // 1.11.3 exports the mark from the platform module. Keep that module
+  // untouched. Only the app's local import goes through the React adapter.
+  function wrapImportedDisplay(source,body,label){
+    const imported=contract.displayImport+' as '+display;
+    return replace(source,imported+',',imported+'$avatar,',label)+`\nfunction ${display}(e){${body}}\n`;
+  }
   // Name of the single-argument function that contains a unique anchor.
   function enclosing(s,anchor,label){
     const pos=s.indexOf(anchor),start=s.lastIndexOf('function ',pos);
@@ -164,9 +182,9 @@ export function build(archive,id,{audit=false,demo=false,library=false,shape,ass
   const rosterAnchor=`${rosterLead},${rosterTail}`;
   if(usesLibrary){
     for(const [fn,body,label] of [
-      [contract.shape,'{const avatarShape=avatarShapeFor(e?.id);if(avatarShape)return avatarShape}','assigned shape'],
-      [contract.color,'if(avatarShapeFor(e?.id))return avatarColorFor(e.id);','assigned color'],
-      [contract.classification,'if(avatarChoiceFor(e?.id))return avatarIsPhoto(avatarChoiceFor(e.id));','assigned classification'],
+      [contract.shape,'if(!e?.isGroup){const avatarShape=avatarShapeFor(e?.id);if(avatarShape)return avatarShape}','assigned shape'],
+      [contract.color,'if(!e?.isGroup&&avatarShapeFor(e?.id))return avatarColorFor(e.id);','assigned color'],
+      [contract.classification,'if(!e?.isGroup&&avatarChoiceFor(e?.id))return avatarIsPhoto(avatarChoiceFor(e.id));','assigned classification'],
     ])s=replace(s,`function ${fn}(e){`,`function ${fn}(e){`+body,label);
     const profile=enclosing(s,profileAnchor,'Profile pointer'),surface=enclosing(s,rosterAnchor,'Roster surface');
     for(const [fn,idExpr,transform,label] of [
@@ -179,10 +197,26 @@ export function build(archive,id,{audit=false,demo=false,library=false,shape,ass
     s=replace(s,'if(n?.avatarDataUrl!=null&&n.avatarDataUrl.length>0)return{src:n.avatarDataUrl}','if(!avatarShapeFor(n?.id)&&n?.avatarDataUrl!=null&&n.avatarDataUrl.length>0)return{src:n.avatarDataUrl}','static source guard');
     if(sha(archive.read('dist/renderer/assets/'+editor.file))!==editor.sha256)throw Error('Avatar editor source hash mismatch');
     s=replace(s,contract.editorEntry??'.then(({AgentAvatarEditor:e})=>({default:e}))',contract.editorWrappedEntry??'.then(({AgentAvatarEditor:e})=>({default:avatarWrapEditor(e)}))','native avatar editor entry');
-    s=replace(s,`function ${contract.grid}(e){`,`function ${contract.grid}(e){return ${react}.createElement(avatarChoiceFor(e.agent?.id)?avatarOfficialCharacterOptions:avatarVendorCharacterOptions,e)}function avatarVendorCharacterOptions(e){`,'native editor assigned-only grid adapter');
-    s=replace(s,`function ${display}(e){`,`function ${display}(e){e=avatarLibraryProps(e);return avatarIsPhoto(e.shape)?${react}.createElement(AvatarPhotoMark,{...e,key:e.avatarBotId??e.sourceId??e.shape}):${react}.createElement(${display}$avatar,e)}function ${display}$avatar(e){`,'library surface state subscription');
+    s=replace(s,`function ${contract.grid}(e){`,`function ${contract.grid}(e){return ${react}.createElement(!e.agent?.isGroup&&avatarChoiceFor(e.agent?.id)?avatarOfficialCharacterOptions:avatarVendorCharacterOptions,e)}function avatarVendorCharacterOptions(e){`,'native editor assigned-only grid adapter');
+    const dispatch=`e=avatarLibraryProps(e);return avatarIsPhoto(e.shape)?${react}.createElement(AvatarPhotoMark,{...e,key:e.avatarBotId??e.sourceId??e.shape}):`;
+    let photoSource=read('photo-runtime.js');
+    if(contract.displayImport){
+      // Remount the imported mark only when switching local characters. Native
+      // shape transitions and the vendor's animated pictures keep their keys.
+      s=wrapImportedDisplay(s,dispatch+`${react}.createElement(${display}$avatar,avatarIsLibraryShape(e.shape)?{...e,key:e.shape}:e)`,'library surface state subscription');
+      // The platform mark's style helpers are private. The photo card already
+      // has its own CSS and only needs the caller's StyleX props and size.
+      photoSource=replace(photoSource,"const layout=oo(fT.root,props.style),style=mT(props,props.color??'cyan',props.ink,props.eyeColor,layout.style);",
+        'const layout=oo(props.style),size=props.sizeCss??props.sizePx,style={...layout.style,width:size,height:size};','photo card layout');
+      // The in-chat activity icon has a second independent clip source.
+      // A local portrait must never animate a different, account-side picture.
+      s=replace(s,'ke=fe&&ae!=null&&(ae.avatarDataUrl??``).length>0?ae:void 0',
+        'ke=fe&&ae!=null&&!avatarChoiceFor(ae.id)&&(ae.avatarDataUrl??``).length>0?ae:void 0','local activity clip guard');
+    }else{
+      s=replace(s,`function ${display}(e){`,`function ${display}(e){${dispatch}${react}.createElement(${display}$avatar,e)}function ${display}$avatar(e){`,'library surface state subscription');
+      s=replace(s,`appearance:N,body:P,fill:${engineFill}`,`appearance:N,body:P,key:avatarCharacters.some(item=>item.shape===_)?_:void 0,fill:${engineFill}`,'library native engine selection key');
+    }
     s=replace(s,`function ${contract.staticSource}(e,t){`,`function ${contract.staticSource}(e,t){const localPhoto=avatarPhotoFor(t.id);if(localPhoto)return{src:localPhoto};`,'local photo static source');
-    s=replace(s,`appearance:N,body:P,fill:${engineFill}`,`appearance:N,body:P,key:avatarCharacters.some(item=>item.shape===_)?_:void 0,fill:${engineFill}`,'library native engine selection key');
     s=replace(s,rosterAnchor,`${rosterLead};avatarObserveActual(n,f);let ${rosterTail}`,'library actual activity observer');
     const state=read('neon-state.mjs').replace(/^export /gm,'')+'\n'+read('library-state.mjs').replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
     const colors=Object.fromEntries(libraryCharacters.map(c=>[c.shape,appearanceFor(c.shape).color]));
@@ -190,7 +224,7 @@ export function build(archive,id,{audit=false,demo=false,library=false,shape,ass
     const bridge=bindAppHelpers(read('library-bridge.js'),contract.version).replaceAll('__PHOTO_IMAGES__',JSON.stringify(photos)).replaceAll('__LIBRARY_CHARACTERS__',JSON.stringify(avatarChoices)).replaceAll('__LIBRARY_COLORS__',JSON.stringify(colors)).replaceAll('__LIBRARY_UI__',String(library)).replaceAll('__LIBRARY_DEMO__',String(demo)).replaceAll('__LIBRARY_AUDIT__',String(audit));
     const images=includePickerImages?{...photos,...Object.fromEntries(libraryCharacters.map(c=>[c.shape,'data:image/svg+xml;base64,'+Buffer.from(read('library/icons/'+c.number+'-'+c.key+'-front.svg')).toString('base64')]))}:{};
     const picker=bindAppHelpers(read('library-picker.js'),contract.version).replaceAll('__AVATAR_PICKER_IMAGES__',JSON.stringify(images));
-    s=state+'\n'+bridge+'\n'+bindAppHelpers(read('photo-runtime.js'),contract.version)+'\n'+picker+'\n'+s;
+    s=state+'\n'+bridge+'\n'+bindAppHelpers(photoSource,contract.version)+'\n'+picker+'\n'+s;
   }else{
     const helper=`function beanLocalAgent(a){return a?.id===\`${id}\`?{...a,avatarDataUrl:void 0,avatarVersion:void 0,avatarShape:\`${shape}\`,avatarColor:\`${appearance.color}\`}:a}`;
     for(const [fn,body,label] of [
@@ -203,7 +237,9 @@ export function build(archive,id,{audit=false,demo=false,library=false,shape,ass
     for(const fn of [contract.agent,contract.agentMark,profile])s=replace(s,`function ${fn}(e){`,`function ${fn}(e){if(e.agent?.id===\`${id}\`)e={...e,agent:beanLocalAgent(e.agent)};`,fn===profile?'profile native trigger':fn);
     s=replace(s,'if(n?.avatarDataUrl!=null&&n.avatarDataUrl.length>0)return{src:n.avatarDataUrl}',`if(n?.id!==\`${id}\`&&n?.avatarDataUrl!=null&&n.avatarDataUrl.length>0)return{src:n.avatarDataUrl}`,'static source guard');
     if(shape==='neonNight'){
-      s=replace(s,`function ${display}(e){`,`function ${display}(e){e=neonAvatarProps(e);`,'neon surface state subscription');
+      s=contract.displayImport
+        ?wrapImportedDisplay(s,`return ${react}.createElement(${display}$avatar,neonAvatarProps(e))`,'neon surface state subscription')
+        :replace(s,`function ${display}(e){`,`function ${display}(e){e=neonAvatarProps(e);`,'neon surface state subscription');
       s=replace(s,rosterAnchor,`${rosterLead};neonObserveActual(n,f);let ${rosterTail}`,'neon actual activity observer');
       const store=read('neon-state.mjs').replace(/^export /gm,'');
       const bridge=bindAppHelpers(read('neon-bridge.js'),contract.version).replaceAll('__TARGET_BOT_ID__',id).replaceAll('__NEON_DEMO__',String(demo)).replaceAll('__NEON_AUDIT__',String(audit));

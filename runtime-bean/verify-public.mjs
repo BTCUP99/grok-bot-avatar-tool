@@ -63,6 +63,12 @@ async function main(){
   }
   assert.equal(libraryCharacters.length,31);assert.equal(photoCharacters.length,11);assert.equal(avatarChoices.length,42);
   assert.equal(new Set(avatarChoices.map(item=>item.shape)).size,42);
+  const guide=readFileSync(new URL('./头像库使用说明.md',import.meta.url),'utf8');
+  for(const item of avatarChoices){
+    const path=item.kind==='photo'?'photos/'+item.file:'library/icons/'+item.number+'-'+item.key+'-front.png';
+    assert(guide.includes('| '+item.number+' | ['+item.name+']('+path+') |'),'Missing upload link for '+item.name);
+    assert(publicEntries.some(entry=>entry.destination==='runtime-bean/'+path),'Upload file missing from public package: '+path);
+  }
   const photos=photoDataUrls();assert.equal(Object.keys(photos).length,11);
   const motion=JSON.parse(readFileSync(new URL('./photos/motion-spec.json',import.meta.url)));
   const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
